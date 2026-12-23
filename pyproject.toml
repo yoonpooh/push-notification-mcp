@@ -1,5 +1,6 @@
 [project]
-name = "finance-mcp"
+name = "push-notification-mcp"
 version = "0.1.0"
+description = "Receive app push notifications and read them through MCP."
 requires-python = ">=3.12"
 dependencies = ["mcp>=1.20,<2"]

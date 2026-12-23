@@ -11,7 +11,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 DATABASE = Path(os.environ.get(
-    "FINANCE_DATABASE", "~/.local/state/finance-mcp/notifications.sqlite3"
+    "PUSH_NOTIFICATION_DATABASE", "~/.local/state/push-notification-mcp/notifications.sqlite3"
 )).expanduser().resolve()
 KST = timezone(timedelta(hours=9))
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -44,7 +44,7 @@ class ConnectionStatus(TypedDict):
 
 
 server = FastMCP(
-    "Finance",
+    "Push Notification",
     instructions=(
         "Read and search app notifications stored on the Mac. Use list_notifications "
         "for date ranges, search_notifications for literal text, and get_notification "

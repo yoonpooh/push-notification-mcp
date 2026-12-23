@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "push-notification-mcp": {
+      "command": "/absolute/path/to/push-notification-mcp/.venv/bin/python",
+      "args": [
+        "/absolute/path/to/push-notification-mcp/server.py"
+      ]
+    }
+  }
+}

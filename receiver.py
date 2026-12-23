@@ -102,9 +102,9 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18783)
     args = parser.parse_args()
-    allowed_login = os.environ["FINANCE_TAILSCALE_LOGIN"].strip()
+    allowed_login = os.environ.get("PUSH_NOTIFICATION_TAILSCALE_LOGIN", "").strip()
     if not allowed_login:
-        parser.error("FINANCE_TAILSCALE_LOGIN must name the allowed Tailscale account")
+        parser.error("PUSH_NOTIFICATION_TAILSCALE_LOGIN must name the allowed Tailscale account")
 
     os.umask(0o077)
     args.database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
