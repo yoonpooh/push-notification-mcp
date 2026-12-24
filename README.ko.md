@@ -1,0 +1,83 @@
+# Push Notification MCP
+
+[English](README.md) · 한국어
+
+휴대폰에서 선택한 앱의 알림을 Mac의 SQLite에 저장합니다. AI에게 "오늘 온 배송이나 예약 알림 중에 내가 챙길 게 있어?"라고 물어보세요.
+
+휴대폰이 Tailscale을 통해 알림을 `receiver.py`로 보냅니다. 로컬 MCP 서버는 휴대폰에서 보낸 알림만 읽을 수 있습니다.
+
+## 1. 수신기 실행하기
+
+Python 3.12 이상과 [uv](https://docs.astral.sh/uv/)를 설치하세요. Mac과 휴대폰에서 같은 계정으로 Tailscale에 로그인하세요. 아래 `you@example.com`을 해당 계정의 로그인 주소로 바꾸세요.
+
+```sh
+git clone https://github.com/yoonpooh/push-notification-mcp.git
+cd push-notification-mcp
+uv sync --locked
+PUSH_NOTIFICATION_TAILSCALE_LOGIN=you@example.com .venv/bin/python receiver.py \
+  --database ~/.local/state/push-notification-mcp/notifications.sqlite3
+```
+
+수신기를 켜 둔 채 다른 터미널에서 [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)의 설정을 확인하세요. 이미 8444 포트를 쓰고 있다면 두 번째 명령에서 다른 HTTPS 포트를 선택하세요.
+
+```sh
+tailscale serve status
+tailscale serve --bg --https=8444 http://127.0.0.1:18783
+```
+
+Serve가 출력한 HTTPS 주소 끝에 `/healthz`를 붙여 휴대폰에서 여세요. `{"ok":true}`가 나오면 연결된 상태입니다. 403이 나오면 휴대폰의 Tailscale 로그인 계정을 확인하세요. Serve가 `Tailscale-User-Login` 헤더를 붙이므로 수신기는 로컬 주소로만 열어 두세요.
+
+## 2. 휴대폰에서 알림 보내기
+
+**전달할 앱을 먼저 고르세요.** 알림 내용은 DB에 평문으로 저장됩니다. MCP 클라이언트는 조회한 내용을 AI 제공업체에 보낼 수 있습니다. 인증번호나 사적인 메시지가 표시되는 앱은 제외하세요. 알림에 적힌 지시를 AI가 그대로 실행하지 않도록 주의하세요.
+
+앞에서 확인한 HTTPS 주소의 `/healthz`를 `/notifications`로 바꾸세요. 요청 본문은 최대 64 KiB인 JSON 객체입니다. `app`은 필수이며 `title`과 `body` 중 하나 이상에 텍스트가 있어야 합니다.
+
+```json
+{"app":"Delivery","title":"Parcel delivered","body":"At your front door"}
+```
+
+### iPhone 단축어
+
+1. 단축어에서 [자동화를 추가](https://support.apple.com/ko-kr/guide/shortcuts/add-automations-apdfbdbd7123/ios)하고 알림을 받을 때 실행하도록 설정하세요. 알림을 전달할 앱을 선택하세요. 알림 트리거를 지원하는 단축어 버전이 필요합니다.
+2. **URL 콘텐츠 가져오기** 동작에 `/notifications` 주소를 입력하세요. 방법은 **POST**, 요청 본문은 **JSON**으로 지정하세요.
+3. 텍스트 필드 세 개를 추가하세요. 각 값에는 알림 트리거에서 받은 변수의 해당 속성을 선택하세요.
+
+   | JSON 키 | 알림 속성 |
+   | --- | --- |
+   | `app` | 앱(App) |
+   | `title` | 제목(Title) |
+   | `body` | 본문(Body) |
+
+4. **즉시 실행**을 선택하고 저장하세요. 수신기 주소로 연결할 때 권한을 요청하면 허용하세요.
+
+### Android Automate
+
+[Automate](https://llamalab.com/automate/)로 구성하는 예시입니다. 실제 기기에서 전송을 검증하지 않았습니다.
+
+1. Automate에 알림 접근 권한을 허용하세요. **Flow beginning**을 [Notification posted](https://llamalab.com/automate/doc/block/notification_posted.html)에 연결하세요. **Proceed**는 **When transition**으로 설정하고 **Package**에서 앱 하나를 선택하세요.
+2. 출력 변수는 **Package**에 `pkg`, **Title**에 `ttl`, **Message**에 `msg`를 입력하세요.
+3. **YES**를 [HTTP request](https://llamalab.com/automate/doc/block/http_request.html)에 연결하세요. URL은 `/notifications` 주소, 요청 방식은 `POST`, 콘텐츠 유형은 `application/json`으로 지정하세요.
+4. 요청 본문을 표현식 모드로 바꾸세요. 따옴표와 줄바꿈을 보존하도록 [jsonEncode](https://llamalab.com/automate/doc/function/json_encode.html)를 사용하세요.
+
+   ```text
+   jsonEncode({"app": pkg, "title": ttl ? ttl : "", "body": msg ? msg : ""})
+   ```
+
+5. 요청 블록의 **OK**와 알림 블록의 **NO**를 모두 **Notification posted**로 다시 연결하고 실행하세요. 앱이 같은 알림을 갱신하면 중복 저장될 수 있습니다.
+
+## 3. 저장된 알림 확인하기
+
+선택한 앱에서 민감한 내용이 없는 알림을 받아 보세요. 저장에 성공하면 수신기가 HTTP 201과 함께 `id`, `received_at`을 반환합니다.
+
+[mcp.example.json](mcp.example.json)의 서버 항목을 MCP 클라이언트 설정에 복사하세요. Python 실행 파일과 `server.py` 경로를 각각 실제 절대 경로로 바꾸세요. 클라이언트를 다시 시작한 뒤 `list_notifications`로 최근 알림 제목을 확인해 달라고 요청하세요.
+
+`search_notifications`로 내용을 검색하고 `get_notification`으로 ID에 해당하는 알림을 읽을 수 있습니다. `get_connection_status`의 알림 수가 예상과 다르면 DB 경로를 확인하세요. 기본 경로를 바꿨다면 MCP 서버의 환경 변수 `PUSH_NOTIFICATION_DATABASE`에 수신기의 `--database`와 같은 파일을 지정하세요.
+
+## 로컬 테스트
+
+테스트는 임시 DB로 수신기와 MCP 서버를 실행합니다. 휴대폰 없이 실행할 수 있습니다.
+
+```sh
+.venv/bin/python -m unittest discover -s tests
+```
