@@ -2,21 +2,51 @@
 
 [English](README.md) · 한국어
 
-휴대폰에서 선택한 앱의 알림을 Mac의 SQLite에 저장합니다. AI에게 "오늘 온 배송이나 예약 알림 중에 내가 챙길 게 있어?"라고 물어보세요.
+휴대폰에서 선택한 앱의 알림을 내 컴퓨터의 SQLite에 저장합니다. AI에게 "오늘 온 배송이나 예약 알림 중에 내가 챙길 게 있어?"라고 물어보세요.
 
-휴대폰이 Tailscale을 통해 알림을 `receiver.py`로 보냅니다. 로컬 MCP 서버는 휴대폰에서 보낸 알림만 읽을 수 있습니다.
+휴대폰이 Tailscale을 통해 알림을 `push-notification-mcp receiver`로 보냅니다. MCP 클라이언트는 `push-notification-mcp server`를 실행해 저장된 알림을 읽습니다. 휴대폰에서 보낸 알림만 읽을 수 있습니다. 두 명령은 실행 파일 하나에 들어 있습니다.
 
-## 1. 수신기 실행하기
+## 1. 설치하기
 
-Python 3.12 이상과 [uv](https://docs.astral.sh/uv/)를 설치하세요. Mac과 휴대폰에서 같은 계정으로 Tailscale에 로그인하세요. 아래 `you@example.com`을 해당 계정의 로그인 주소로 바꾸세요.
+[GitHub Releases](https://github.com/yoonpooh/push-notification-mcp/releases/latest)에서 컴퓨터에 맞는 파일을 받으세요.
+
+| 컴퓨터 | 파일 |
+| --- | --- |
+| Apple Silicon Mac | `push-notification-mcp-macos-arm64.tar.gz` |
+| Intel Mac | `push-notification-mcp-macos-x64.tar.gz` |
+| Linux x64 | `push-notification-mcp-linux-x64.tar.gz` |
+| Windows x64 | `push-notification-mcp-windows-x64.zip` |
+
+macOS와 Linux에서는 파일 이름을 컴퓨터에 맞게 바꿔 다음 명령을 실행하세요. 세 번째 명령은 받은 파일을 `SHA256SUMS`와 대조합니다.
 
 ```sh
-git clone https://github.com/yoonpooh/push-notification-mcp.git
-cd push-notification-mcp
-uv sync --locked
-PUSH_NOTIFICATION_TAILSCALE_LOGIN=you@example.com .venv/bin/python receiver.py \
+curl -LO https://github.com/yoonpooh/push-notification-mcp/releases/latest/download/push-notification-mcp-macos-arm64.tar.gz
+curl -LO https://github.com/yoonpooh/push-notification-mcp/releases/latest/download/SHA256SUMS
+shasum -a 256 --check --ignore-missing SHA256SUMS
+tar -xzf push-notification-mcp-macos-arm64.tar.gz
+mkdir -p ~/.local/bin
+mv push-notification-mcp ~/.local/bin/
+```
+
+macOS용 실행 파일은 Apple 공증을 받지 않았습니다. 브라우저로 받으면 macOS가 실행을 막으므로 `curl`로 받으세요. Windows에서는 ZIP 파일의 `Get-FileHash` 결과를 `SHA256SUMS`와 비교한 뒤 압축을 푸세요.
+
+## 2. 수신기 실행하기
+
+컴퓨터와 휴대폰에서 같은 계정으로 Tailscale에 로그인하세요. 아래 `you@example.com`을 해당 계정의 로그인 주소로 바꾸세요.
+
+```sh
+PUSH_NOTIFICATION_TAILSCALE_LOGIN=you@example.com ~/.local/bin/push-notification-mcp receiver \
   --database ~/.local/state/push-notification-mcp/notifications.sqlite3
 ```
+
+Windows에서는 PowerShell에서 실행하세요.
+
+```powershell
+$env:PUSH_NOTIFICATION_TAILSCALE_LOGIN = "you@example.com"
+.\push-notification-mcp.exe receiver --database "$HOME\.local\state\push-notification-mcp\notifications.sqlite3"
+```
+
+Python 버전을 쓰고 있었다면 기존 수신기를 끄고 같은 `--database` 경로를 지정하세요. 저장된 알림이 그대로 유지되고 휴대폰 설정도 바꿀 필요가 없습니다.
 
 수신기를 켜 둔 채 다른 터미널에서 [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)의 설정을 확인하세요. 이미 8444 포트를 쓰고 있다면 두 번째 명령에서 다른 HTTPS 포트를 선택하세요.
 
@@ -27,7 +57,7 @@ tailscale serve --bg --https=8444 http://127.0.0.1:18783
 
 Serve가 출력한 HTTPS 주소 끝에 `/healthz`를 붙여 휴대폰에서 여세요. `{"ok":true}`가 나오면 연결된 상태입니다. 403이 나오면 휴대폰의 Tailscale 로그인 계정을 확인하세요. Serve가 `Tailscale-User-Login` 헤더를 붙이므로 수신기는 로컬 주소로만 열어 두세요.
 
-## 2. 휴대폰에서 알림 보내기
+## 3. 휴대폰에서 알림 보내기
 
 **전달할 앱을 먼저 고르세요.** 알림 내용은 DB에 평문으로 저장됩니다. MCP 클라이언트는 조회한 내용을 AI 제공업체에 보낼 수 있습니다. 인증번호나 사적인 메시지가 표시되는 앱은 제외하세요. 알림에 적힌 지시를 AI가 그대로 실행하지 않도록 주의하세요.
 
@@ -70,18 +100,28 @@ Galaxy S21에서 [Automate](https://llamalab.com/automate/)로 삼성 시계의 
 
 계속 수신하려면 **HTTP request**의 **OK**와 **Notification posted?**의 **NO**를 알림 블록의 **IN**에 다시 연결하세요. 같은 알림이 갱신되면 중복 저장될 수 있습니다. 테스트만 했다면 Android 설정에서 Automate의 알림 접근 권한을 해제하세요.
 
-## 3. 저장된 알림 확인하기
+## 4. 저장된 알림 확인하기
 
 선택한 앱에서 민감한 내용이 없는 알림을 받아 보세요. 저장에 성공하면 수신기가 HTTP 201과 함께 `id`, `received_at`을 반환합니다.
 
-[mcp.example.json](mcp.example.json)의 서버 항목을 MCP 클라이언트 설정에 복사하세요. Python 실행 파일과 `server.py` 경로를 각각 실제 절대 경로로 바꾸세요. 클라이언트를 다시 시작한 뒤 `list_notifications`로 최근 알림 제목을 확인해 달라고 요청하세요.
+[mcp.example.json](mcp.example.json)의 서버 항목을 MCP 클라이언트 설정에 복사하세요. `command`를 `push-notification-mcp`의 실제 절대 경로로 바꾸세요. Windows에서는 `.exe`까지 쓰고 백슬래시를 `\\`로 적으세요. 클라이언트를 다시 시작한 뒤 `list_notifications`로 최근 알림 제목을 확인해 달라고 요청하세요.
 
 `search_notifications`로 내용을 검색하고 `get_notification`으로 ID에 해당하는 알림을 읽을 수 있습니다. `get_connection_status`의 알림 수가 예상과 다르면 DB 경로를 확인하세요. 기본 경로를 바꿨다면 MCP 서버의 환경 변수 `PUSH_NOTIFICATION_DATABASE`에 수신기의 `--database`와 같은 파일을 지정하세요.
 
-## 로컬 테스트
+## 빌드와 테스트
 
-테스트는 임시 DB로 수신기와 MCP 서버를 실행합니다. 휴대폰 없이 실행할 수 있습니다.
+[Rust](https://rust-lang.org/tools/install/)와 C 컴파일러를 설치하세요. 테스트는 임시 DB로 수신기와 MCP 서버를 실행합니다. 휴대폰 없이 실행할 수 있습니다.
 
 ```sh
-.venv/bin/python -m unittest discover -s tests
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 ```
+
+`cargo build --release --locked`를 실행하면 `target/release/`에 실행 파일이 생깁니다.
+
+## 새 버전 릴리스하기
+
+1. `Cargo.toml`의 `version`을 바꾸세요. `cargo check`로 `Cargo.lock`을 갱신하고 두 파일을 병합하세요.
+2. `v0.2.0`처럼 같은 버전의 태그를 푸시하세요. [Release 워크플로](.github/workflows/release.yml)가 빌드마다 테스트를 실행하고, 압축 파일 네 개와 `SHA256SUMS`가 담긴 릴리스 초안을 만듭니다.
+3. GitHub에서 초안을 확인하고 게시하세요.
