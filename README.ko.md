@@ -53,18 +53,22 @@ Serve가 출력한 HTTPS 주소 끝에 `/healthz`를 붙여 휴대폰에서 여�
 
 ### Android Automate
 
-[Automate](https://llamalab.com/automate/)로 구성하는 예시입니다. 실제 기기에서 전송을 검증하지 않았습니다.
+Galaxy S21에서 [Automate](https://llamalab.com/automate/)로 삼성 시계의 스톱워치 알림 한 건을 보내고 MCP로 조회했습니다. Android의 알림 접근 권한은 모든 알림에 적용됩니다. 아래 **Package** 설정으로 전송할 앱을 제한하세요.
 
-1. Automate에 알림 접근 권한을 허용하세요. **Flow beginning**을 [Notification posted](https://llamalab.com/automate/doc/block/notification_posted.html)에 연결하세요. **Proceed**는 **When transition**으로 설정하고 **Package**에서 앱 하나를 선택하세요.
-2. 출력 변수는 **Package**에 `pkg`, **Title**에 `ttl`, **Message**에 `msg`를 입력하세요.
-3. **YES**를 [HTTP request](https://llamalab.com/automate/doc/block/http_request.html)에 연결하세요. URL은 `/notifications` 주소, 요청 방식은 `POST`, 콘텐츠 유형은 `application/json`으로 지정하세요.
-4. 요청 본문을 표현식 모드로 바꾸세요. 따옴표와 줄바꿈을 보존하도록 [jsonEncode](https://llamalab.com/automate/doc/function/json_encode.html)를 사용하세요.
+1. Automate에서 **+**로 플로를 만드세요. **Flow beginning**의 **GO**를 [Notification posted?](https://llamalab.com/automate/doc/block/notification_posted.html)의 **IN**으로 드래그하세요.
+2. **Proceed**는 **When transition**으로 두세요. **Package**에서 앱 하나를 고르세요. 삼성 시계로 테스트하려면 **fx**를 눌러 따옴표를 포함한 `"com.sec.android.app.clockpackage"`를 입력하세요.
+3. **Output variables**에서 **Posted package**에 `pkg`, **Title**에 `ttl`, **Message**에 `msg`를 입력하고 저장하세요.
+4. **YES**를 [HTTP request](https://llamalab.com/automate/doc/block/http_request.html)의 **IN**에 연결하세요. **Request URL**에 HTTPS 주소 전체를 입력하세요. 경로는 `/notifications`입니다. **Request method**는 **POST**, **Request content type**은 **JSON**을 선택하세요.
+5. **Request content body**에 다음 [표현식](https://llamalab.com/automate/doc/function/json_encode.html)을 입력하고 저장하세요.
 
    ```text
    jsonEncode({"app": pkg, "title": ttl ? ttl : "", "body": msg ? msg : ""})
    ```
 
-5. 요청 블록의 **OK**와 알림 블록의 **NO**를 모두 **Notification posted**로 다시 연결하고 실행하세요. 앱이 같은 알림을 갱신하면 중복 저장될 수 있습니다.
+6. 플로 화면의 **Privileges**에서 **access notifications and Do Not Disturb settings**를 허용하세요. **START**를 누르세요. 이번 테스트에는 모든 파일 접근 권한이 필요하지 않았습니다.
+7. 삼성 시계에서 스톱워치를 시작하고 홈 화면으로 나가세요. 알림 한 건을 전송하면 플로가 멈춥니다. 연결 시간이 초과되면 휴대폰의 Tailscale 연결과 `/healthz` 응답을 확인한 뒤 플로를 다시 시작하고 새 알림을 발생시키세요.
+
+계속 수신하려면 **HTTP request**의 **OK**와 **Notification posted?**의 **NO**를 알림 블록의 **IN**에 다시 연결하세요. 같은 알림이 갱신되면 중복 저장될 수 있습니다. 테스트만 했다면 Android 설정에서 Automate의 알림 접근 권한을 해제하세요.
 
 ## 3. 저장된 알림 확인하기
 

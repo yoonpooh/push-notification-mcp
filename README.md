@@ -53,18 +53,22 @@ Use the same HTTPS address with `/notifications` in place of `/healthz`. Send a 
 
 ### Android with Automate
 
-This example uses [Automate](https://llamalab.com/automate/). It has not been tested on a phone.
+We sent one Samsung Clock stopwatch notification from a Galaxy S21 with [Automate](https://llamalab.com/automate/) and retrieved it through MCP. Android grants access to all notifications. Use the **Package** filter to limit what the flow sends.
 
-1. Grant Automate notification access. Connect **Flow beginning** to [Notification posted](https://llamalab.com/automate/doc/block/notification_posted.html). Set **Proceed** to **When transition** and select one source app under **Package**.
-2. Assign the output variables **Package** to `pkg`, **Title** to `ttl`, and **Message** to `msg`.
-3. Connect **YES** to [HTTP request](https://llamalab.com/automate/doc/block/http_request.html). Set the URL to your `/notifications` endpoint, the method to `POST`, and the content type to `application/json`.
-4. Switch the request body to expression mode. Use [jsonEncode](https://llamalab.com/automate/doc/function/json_encode.html) to preserve quotes and line breaks.
+1. Tap **+** to create a flow. Drag **GO** on **Flow beginning** to **IN** on [Notification posted?](https://llamalab.com/automate/doc/block/notification_posted.html).
+2. Keep **Proceed** set to **When transition**. Pick one app under **Package**. To test Samsung Clock, tap **fx** and enter `"com.sec.android.app.clockpackage"` with the quotes.
+3. Under **Output variables**, set **Posted package** to `pkg`, **Title** to `ttl`, and **Message** to `msg`. Save the block.
+4. Connect **YES** to **IN** on [HTTP request](https://llamalab.com/automate/doc/block/http_request.html). Enter the full HTTPS address ending in `/notifications` under **Request URL**. Set **Request method** to **POST** and **Request content type** to **JSON**.
+5. Paste this [expression](https://llamalab.com/automate/doc/function/json_encode.html) into **Request content body** and save the block.
 
    ```text
    jsonEncode({"app": pkg, "title": ttl ? ttl : "", "body": msg ? msg : ""})
    ```
 
-5. Connect **OK** on the request and **NO** on the notification block back to **Notification posted**. Start the flow. Updated notifications can produce duplicate entries.
+6. Under **Privileges**, enable **access notifications and Do Not Disturb settings**. Tap **START**. This test worked without access to all files.
+7. Start the stopwatch in Samsung Clock and return to the home screen. The flow stops after one request. If the request times out, check Tailscale and `/healthz` on your phone. Restart the flow and trigger a new alert.
+
+For continuous use, connect **OK** on **HTTP request** and **NO** on **Notification posted?** back to **IN** on the notification block. Updates can create duplicate entries. If you only wanted to test the flow, revoke Automate's notification access in Android settings.
 
 ## 3. Check the saved notification
 
